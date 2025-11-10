@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Responsive Photo Carousel</title>
+    <!-- Load Tailwind CSS for simple, responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configure custom colors and font -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-blue': '#1D4ED8',
+                        'secondary-gray': '#E5E7EB',
+                        'dark-text': '#1F2937'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom styles for the carousel, highly constrained to the component */
+
+        /* Ensure the carousel is centered and responsive */
+        .carousel-container {
+            max-width: 900px; /* Max width for desktop viewing */
+            margin: 0 auto;
+        }
+
+        /* Styling for the image container to ensure aspect ratio control */
+        .image-wrapper {
+            aspect-ratio: 4 / 3; /* Set a fixed aspect ratio for visual stability */
+            width: 100%;
+            overflow: hidden;
+            border-radius: 0.5rem; /* rounded-lg */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); /* shadow-xl */
+        }
+
+        .carousel-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover; /* Ensures the image covers the area without distortion */
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        /* Arrow styles (Desktop View Only - hidden on mobile) */
+        .nav-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 10;
+            cursor: pointer;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            transition: background-color 0.2s;
+            opacity: 0.8;
+            /* Hide on screens smaller than medium (for mobile/app swiping) */
+            @apply hidden md:block;
+        }
+
+        .nav-arrow:hover {
+            opacity: 1;
+            background-color: rgba(0, 0, 0, 0.1);
+        }
+
+        .nav-left {
+            left: 1rem;
+        }
+
+        .nav-right {
+            right: 1rem;
+        }
+
+        /* Hide the navigation arrows on screens smaller than medium (md) */
+        @media (max-width: 767px) {
+            .nav-arrow {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans p-4 md:p-8">
+
+    <!-- Main Carousel Container -->
+    <div id="photo-carousel" class="carousel-container bg-white p-4 md:p-6 rounded-xl shadow-2xl">
+        <h2 class="text-2xl font-bold text-dark-text mb-4 border-b pb-2">Image Gallery</h2>
+
+        <!-- Image and Navigation Wrapper -->
+        <div class="relative image-wrapper">
+            <!-- Navigation Arrows (Desktop Only) -->
+            <button id="nav-prev" class="nav-arrow nav-left bg-white text-dark-text hover:text-primary-blue transition-colors">
+                <!-- SVG Left Arrow Icon (lucide-react: chevron-left) -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+
+            <!-- Image Display -->
+            <img id="carousel-img" class="carousel-image" src="" alt="Gallery Photo">
+
+            <button id="nav-next" class="nav-arrow nav-right bg-white text-dark-text hover:text-primary-blue transition-colors">
+                <!-- SVG Right Arrow Icon (lucide-react: chevron-right) -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+        </div>
+
+        <!-- Caption and Current Index Display -->
+        <div class="mt-4 p-2">
+            <!-- UPDATED: Changed from <input type="text"> to <textarea> for responsive text wrapping on mobile -->
+            <textarea id="caption-input" rows="2"
+                   class="w-full text-lg text-dark-text font-medium border-0 focus:outline-none focus:ring-0 resize-none p-0 bg-transparent h-auto"
+                   readonly placeholder="Loading caption..."></textarea>
+
+            <p id="index-display" class="text-sm text-gray-500 mt-2 text-right"></p>
+        </div>
+    </div>
+
+    <script>
+        // Sample data for the gallery. Replace with your actual dynamic image loading logic.
+        // I've added a slightly longer caption here to demonstrate wrapping on mobile.
+        const galleryData = [
+            { url: "https://bloximages.chicago2.vip.townnews.com/hub.metroland.com/content/tncms/assets/v3/editorial/9/a9/9a9128dd-8c03-56f5-9e9f-03abe2fa803f/690ab4e039e25.image.jpg", caption: "A serene view of mountain peaks at sunrise, offering a beautiful golden glow across the valley below." },
+            { url: "https://bloximages.chicago2.vip.townnews.com/therecord.com/content/tncms/assets/v3/editorial/7/22/722ec0c6-d710-53d4-a93b-41fc8d933c51/690cd556c27e6.image.jpg", caption: "Vibrant city lights reflecting off wet pavement." },
+            { url: "https://placehold.co/800x600/DC2626/FFFFFF?text=Desert+Sunset", caption: "The stunning colors of a desert sunset, captured in Arizona." },
+            { url: "https://placehold.co/800x600/F97316/1F2937?text=Forest+Path", caption: "An inviting, moss-covered path deep within the ancient forest." }
+        ];
+
+        let currentSlideIndex = 0;
+        let touchstartX = 0;
+        let touchendX = 0;
+
+        const carouselImg = document.getElementById('carousel-img');
+        const captionInput = document.getElementById('caption-input');
+        const indexDisplay = document.getElementById('index-display');
+        const imgWrapper = document.querySelector('.image-wrapper');
+
+        /**
+         * Updates the carousel content (image and caption) based on the current index.
+         */
+        function updateCarousel() {
+            if (galleryData.length === 0) {
+                captionInput.value = "No images available.";
+                carouselImg.src = "https://placehold.co/800x600/6B7280/FFFFFF?text=No+Images";
+                indexDisplay.textContent = "";
+                return;
+            }
+
+            const slide = galleryData[currentSlideIndex];
+
+            // Update Image (with a fade effect)
+            carouselImg.style.opacity = 0;
+            setTimeout(() => {
+                carouselImg.src = slide.url;
+                captionInput.value = slide.caption;
+                indexDisplay.textContent = `${currentSlideIndex + 1} / ${galleryData.length}`;
+                carouselImg.style.opacity = 1;
+            }, 100); // Wait for fade-out to complete (adjust CSS transition if needed)
+        }
+
+        /**
+         * Moves the carousel slide forward (1) or backward (-1).
+         * @param {number} direction - 1 for next, -1 for previous.
+         */
+        function moveSlide(direction) {
+            currentSlideIndex = (currentSlideIndex + direction + galleryData.length) % galleryData.length;
+            updateCarousel();
+        }
+
+        // --- Desktop Navigation (Arrows) ---
+        document.getElementById('nav-prev').addEventListener('click', () => moveSlide(-1));
+        document.getElementById('nav-next').addEventListener('click', () => moveSlide(1));
+
+        // --- Mobile/App Navigation (Swipe Logic) ---
+
+        imgWrapper.addEventListener('touchstart', e => {
+            touchstartX = e.changedTouches[0].screenX;
+        }, false);
+
+        imgWrapper.addEventListener('touchend', e => {
+            touchendX = e.changedTouches[0].screenX;
+            handleGesture();
+        }, false);
+
+        /**
+         * Processes the touch input to determine if a swipe occurred.
+         */
+        function handleGesture() {
+            const swipeThreshold = 50; // Minimum distance (in pixels) for a valid swipe
+
+            const diffX = touchendX - touchstartX;
+
+            if (Math.abs(diffX) > swipeThreshold) {
+                if (diffX < 0) {
+                    // Swipe Left (Go to Next)
+                    moveSlide(1);
+                } else {
+                    // Swipe Right (Go to Previous)
+                    moveSlide(-1);
+                }
+            }
+        }
+
+        // --- Initialization ---
+        window.onload = function() {
+            // Start the carousel on the first slide
+            updateCarousel();
+        }
+
+    </script>
+</body>
+</html>
